@@ -5,7 +5,7 @@ start "" conhost.exe powershell -NoProfile -STA -WindowStyle Hidden -ExecutionPo
 exit /b
 #>
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing
-$Version = 19
+$Version = 20
 # Auto update: paste the https "raw" link to your hosted copy of this file between the quotes
 $UpdateUrl = 'https://raw.githubusercontent.com/reinforreal/TideFisch/main/TideFisch.bat'
 $data = @'
