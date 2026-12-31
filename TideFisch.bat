@@ -5,7 +5,7 @@ start "" conhost.exe powershell -NoProfile -STA -WindowStyle Hidden -ExecutionPo
 exit /b
 #>
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing
-$Version = 21
+$Version = 24
 # Auto update: paste the https "raw" link to your hosted copy of this file between the quotes
 $UpdateUrl = 'https://raw.githubusercontent.com/reinforreal/TideFisch/main/TideFisch.bat'
 $data = @'
@@ -437,7 +437,7 @@ function Save { $S.owned = @($own); $S.steps = @($done); $S.craft = @($pick); $S
 $rods = @(); $stage = ''
 foreach ($line in ($data -split "`r?`n")) {
   if ($line.StartsWith('#')) { $stage = $line.Substring(1) }
-  elseif ($line) { $n, $h = $line.Split('|'); $rods += [pscustomobject]@{ n = $n; h = $h; g = $stage; end = (Get-End $h) } }
+  elseif ($line) { $n, $h = $line.Split('|'); $rods += [pscustomobject]@{ n = $n; h = $h; g = $stage; end = (Get-End $h) }; if ($rods[-1].end) { $rods[-1].g = 'Limited, events and paid' } }
 }
 
 # Limited rods drop off the list once they close, unless you own them
@@ -530,7 +530,7 @@ $xaml = @'
    </DockPanel>
    <DockPanel Grid.Row="1" Margin="0,12,14,0" LastChildFill="False">
     <RadioButton x:Name="N0" DockPanel.Dock="Top" Content="Fisch rods"/><RadioButton x:Name="N7" DockPanel.Dock="Top" Content="Bestiary"/><RadioButton x:Name="N1" DockPanel.Dock="Top" Content="Quests"/><RadioButton x:Name="N2" DockPanel.Dock="Top" Content="Crafting"/><RadioButton x:Name="N5" DockPanel.Dock="Top" Content="Locations"/><RadioButton x:Name="N3" DockPanel.Dock="Top" Content="Booster"/><RadioButton x:Name="N4" DockPanel.Dock="Top" Content="Customize"/><RadioButton x:Name="N6" DockPanel.Dock="Top" Content="Changelog"/>
-    <StackPanel DockPanel.Dock="Bottom"><TextBlock Text="Ver. Stable 20." HorizontalAlignment="Center" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource VerInk}" Margin="0,0,0,4"/><TextBlock Text="reinfr" HorizontalAlignment="Right" FontWeight="Bold" Margin="0,0,0,3"/><Image x:Name="Mark" Opacity="0.85" Height="95" HorizontalAlignment="Right" RenderOptions.BitmapScalingMode="HighQuality"/></StackPanel>
+    <StackPanel DockPanel.Dock="Bottom"><TextBlock Text="Ver. Stable 23." HorizontalAlignment="Center" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource VerInk}" Margin="0,0,0,4"/><TextBlock Text="reinfr" HorizontalAlignment="Right" FontWeight="Bold" Margin="0,0,0,3"/><Image x:Name="Mark" Opacity="0.85" Height="95" HorizontalAlignment="Right" RenderOptions.BitmapScalingMode="HighQuality"/></StackPanel>
    </DockPanel>
    <Grid Grid.Row="1" Grid.Column="1" Margin="0,16,0,0">
     <Grid x:Name="P0">
@@ -732,7 +732,7 @@ $fetch.Add_Tick({
 # Rods
 function Show-Count {
   $i = $ui.Pick.SelectedIndex
-  $set = @($rods | Where-Object { $i -le 0 -or $_.g -eq $stages[$i - 1] })
+  $set = @($rods | Where-Object { ($i -le 0 -and -not $_.end) -or ($i -gt 0 -and $_.g -eq $stages[$i - 1]) })
   $c = @($set | Where-Object { $own.Contains($_.n) }).Count
   $name = if ($i -le 0) { 'All stages' } else { $stages[$i - 1] }
   $sum = 0; $shady = 0; $mint = 0; $robux = 0; $other = 0
@@ -750,7 +750,7 @@ function Show-Count {
   if ($shady) { $left += "$($shady.ToString('N0')) S$" }
   if ($mint) { $left += "$($mint.ToString('N0')) Peppermints" }
   if ($robux) { $left += "$($robux.ToString('N0')) Robux" }
-  $ui.Count.Text = "Owned $c / $($set.Count)  |  Left: $($left -join ' + ')"
+  $ui.Count.Text = "Owned $c / $($set.Count) ($([math]::Floor(100 * $c / [math]::Max(1, $set.Count)))%)  |  Left: $($left -join ' + ')"
   $extra = if ($shady) { " Buying the S$ with C$ would cost $(($shady * 100000).ToString('N0'))C$ (100,000C$ = 1 S$)." } else { '' }
   $ui.Count.ToolTip = "$($name): listed prices of unticked rods.$extra $other have no fixed price (free, quests, crafts, admin events, Random Rod and the like)."
   $ui.Prog.Maximum = $set.Count; $ui.Prog.Value = $c
@@ -868,6 +868,7 @@ function Fill-List {
   $q = $ui.Search.Text.Replace("'", [string][char]0x2019)
   $show = @(foreach ($r in $rods) {
     if ($ui.Pick.SelectedIndex -gt 0 -and $r.g -ne $stages[$ui.Pick.SelectedIndex - 1]) { continue }
+    if ($ui.Pick.SelectedIndex -le 0 -and $r.end -and -not $ui.Leaving.IsChecked) { continue }
     if ($ui.Hide.IsChecked -and $own.Contains($r.n)) { continue }
     if ($ui.Leaving.IsChecked -and (-not $r.end -or (Test-Gone $r) -or $own.Contains($r.n))) { continue }
     if ($ui.Afford.IsChecked -and ($own.Contains($r.n) -or -not (Test-Afford $r))) { continue }
@@ -891,7 +892,7 @@ function Show-Goal {
 $ui.SetGoal.Add_Click({ if ($script:current) { $S.goal = $script:current; Save; Show-Goal } else { Say 'Click a rod in the list first.' } })
 $ui.ClearGoal.Add_Click({ $S.goal = ''; Save; Show-Goal })
 $stages = @($rods.g | Select-Object -Unique)
-[void]$ui.Pick.Items.Add("All stages ($($rods.Count))")
+[void]$ui.Pick.Items.Add("All stages ($(@($rods | Where-Object { -not $_.end }).Count))")
 foreach ($g in $stages) { [void]$ui.Pick.Items.Add("$g ($(@($rods | Where-Object { $_.g -eq $g }).Count))") }
 $ui.Pick.SelectedIndex = 0
 $later = New-Object Windows.Threading.DispatcherTimer
@@ -1085,7 +1086,7 @@ function New-Card($r) {
     $script:stale = $true
   })
   $card.Add_MouseRightButtonUp({
-    $ui.Search.Text = $this.Tag.n; $ui.Pick.SelectedIndex = 0; $ui.Hide.IsChecked = $false; $ui.Leaving.IsChecked = $false; $ui.Afford.IsChecked = $false
+    $ui.Search.Text = $this.Tag.n; $ui.Pick.SelectedIndex = if ($this.Tag.end) { [array]::IndexOf($stages, $this.Tag.g) + 1 } else { 0 }; $ui.Hide.IsChecked = $false; $ui.Leaving.IsChecked = $false; $ui.Afford.IsChecked = $false
     $script:stale = $true; $ui.N0.IsChecked = $true
   })
   @{ card = $card; img = $img; mark = $mark; label = $label; state = '' }
@@ -2294,6 +2295,24 @@ Zeus' Herald|Zeus's Sanctuary
 🦑|Regionless
 '@ -split "`r?`n")) { $n, $a = $line.Split('|'); Add-Fish $n $a }
 if (Test-Path -LiteralPath $fishFile) { foreach ($line in (Get-Content -LiteralPath $fishFile -Encoding UTF8)) { $n, $a = $line.Split('|'); Add-Fish $n $a } }
+# An area is ticked when every fish listed there is ticked
+function Sync-Areas {
+  $all = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+  $open = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+  foreach ($n in $fish.Keys) {
+    $has = $caught.Contains($n)
+    foreach ($a in $fish[$n]) { [void]$all.Add($a); if (-not $has) { [void]$open.Add($a) } }
+  }
+  $visited.Clear()
+  foreach ($a in $all) { if (-not $open.Contains($a)) { [void]$visited.Add($a) } }
+}
+# Areas ticked before the two lists were linked pass their tick on to their fish
+function Merge-Areas {
+  $old = @($visited)
+  foreach ($n in $fish.Keys) { foreach ($a in $fish[$n]) { if ($old -contains $a) { [void]$caught.Add($n); break } } }
+  Sync-Areas
+}
+if (-not $S.linked) { Merge-Areas; $S.linked = $true; Save } else { Sync-Areas }
 $script:mode = 'Rods'
 $ticks = @{}
 function Get-Tick($key, $name, $label, $set) {
@@ -2302,7 +2321,11 @@ function Get-Tick($key, $name, $label, $set) {
     $box.SetResourceReference([Windows.Controls.Control]::ForegroundProperty, 'Ink')
     $box.Add_Click({
       $t = $this.Tag
-      if ($this.IsChecked) { [void]$t.set.Add($t.n) } else { [void]$t.set.Remove($t.n) }
+      $names = @($t.n)
+      if ($script:mode -eq 'Areas') { $names = @($fish.Keys | Where-Object { $fish[$_] -contains $t.n }) }
+      foreach ($n in $names) { if ($this.IsChecked) { [void]$caught.Add($n) } else { [void]$caught.Remove($n) } }
+      Sync-Areas
+      foreach ($b in $ticks.Values) { $b.IsChecked = $b.Tag.set.Contains($b.Tag.n) }
       Save; Show-FishCount
     })
     $ticks[$key] = $box
@@ -2318,9 +2341,10 @@ function Show-FishCount {
   if ($isFish) { $set = $caught }
   $have = @($names | Where-Object { $set.Contains($_) }).Count
   $ui.BProg.Maximum = [math]::Max(1, $names.Count); $ui.BProg.Value = $have
-  $ui.BCount.Text = "$($script:mode) checklist: $have / $($names.Count) listed"
+  $ui.BCount.Text = "$($script:mode) checklist: $have / $($names.Count) listed ($([math]::Floor(100 * $have / [math]::Max(1, $names.Count)))%)"
 }
 function Show-Fish {
+  Sync-Areas
   $q = $ui.FSearch.Text.Replace("'", [string][char]0x2019)
   $ui.FList.Items.Clear()
   if ($script:mode -eq 'Fish') {
@@ -2342,7 +2366,7 @@ function Set-Mode($mode) {
   $isRods = $mode -eq 'Rods'
   $ui.BScroll.Visibility = if ($isRods) { 'Visible' } else { 'Collapsed' }
   foreach ($k in 'FList', 'FSearch', 'FImport', 'FLoad') { $ui[$k].Visibility = if ($isRods) { 'Collapsed' } else { 'Visible' } }
-  $ui.BHelp.Text = if ($isRods) { 'Click a card to mark it owned. Right-click to open its guide.' } else { 'Fish and areas are ticked separately. Fish list from Fischipedia. Limited-time areas are left out.' }
+  $ui.BHelp.Text = if ($isRods) { 'Click a card to mark it owned. Right-click to open its guide.' } else { 'Fish and areas are linked: ticking an area ticks its fish. Fish list from Fischipedia. Limited-time areas are left out.' }
   Show-Bestiary
 }
 $ui.BRods.Add_Checked({ Set-Mode 'Rods' })
@@ -2426,6 +2450,15 @@ $ui.LSearch.Add_TextChanged({
 
 # Changelog: add a new block on top with every update
 $ui.P6.Text = @'
+Ver. Stable 23
+- Percentages for rods owned and for the fish and area checklists.
+
+Ver. Stable 22
+- Fish and area checklists are linked. Ticking an area ticks its fish.
+
+Ver. Stable 21
+- Limited rods are no longer in All stages. Find them under Limited, events and paid.
+
 Ver. Stable 20
 - Removed the Open DeepFish macro button.
 
@@ -2696,6 +2729,7 @@ function Import-Backup($path) {
   $pick.Clear(); foreach ($n in $j.craft) { [void]$pick.Add([string]$n) }
   $caught.Clear(); foreach ($n in $j.fish) { [void]$caught.Add([string]$n) }
   $visited.Clear(); foreach ($n in $j.areas) { [void]$visited.Add([string]$n) }
+  Merge-Areas
   Save
 }
 
